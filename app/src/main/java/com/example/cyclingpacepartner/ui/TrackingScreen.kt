@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
@@ -28,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -44,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,18 +131,18 @@ fun TrackingScreen(
         StartRideDialog(
             userPreferences = userPreferences,
             onDismiss = { showStartDialog = false },
-            onStart = { paceMode ->
+            onStart = { paceMode, targetSpeed, targetDistance, targetTime ->
                 showStartDialog = false
                 when (paceMode) {
                     PaceMode.NONE -> viewModel.startTracking()
                     PaceMode.FIXED_SPEED -> viewModel.startTracking(
                         paceMode = paceMode,
-                        targetSpeedMph = userPreferences.defaultTargetSpeedMph
+                        targetSpeedMph = targetSpeed
                     )
                     PaceMode.TIME_DISTANCE -> viewModel.startTracking(
                         paceMode = paceMode,
-                        targetDistanceMiles = userPreferences.defaultTargetDistanceMiles,
-                        targetTimeMinutes = userPreferences.defaultTargetTimeMinutes
+                        targetDistanceMiles = targetDistance,
+                        targetTimeMinutes = targetTime
                     )
                     PaceMode.CURRENT_AVERAGE -> viewModel.startTracking(paceMode = paceMode)
                 }
@@ -150,15 +155,22 @@ fun TrackingScreen(
 private fun StartRideDialog(
     userPreferences: UserPreferences,
     onDismiss: () -> Unit,
-    onStart: (PaceMode) -> Unit
+    onStart: (PaceMode, Float, Float, Int) -> Unit
 ) {
     var selectedMode by remember { mutableStateOf(userPreferences.defaultPaceMode) }
+    var targetSpeedText by remember { mutableStateOf(userPreferences.defaultTargetSpeedMph.toString()) }
+    var targetDistanceText by remember { mutableStateOf(userPreferences.defaultTargetDistanceMiles.toString()) }
+    var targetTimeText by remember { mutableStateOf(userPreferences.defaultTargetTimeMinutes.toString()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Start Ride") },
         text = {
-            Column(modifier = Modifier.selectableGroup()) {
+            Column(
+                modifier = Modifier
+                    .selectableGroup()
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     text = "Select pace mode:",
                     style = MaterialTheme.typography.bodyMedium,
@@ -195,8 +207,8 @@ private fun StartRideDialog(
                             Text(
                                 text = when (mode) {
                                     PaceMode.NONE -> "Just track the ride"
-                                    PaceMode.FIXED_SPEED -> "Target: ${userPreferences.defaultTargetSpeedMph} mph"
-                                    PaceMode.TIME_DISTANCE -> "${userPreferences.defaultTargetDistanceMiles} mi in ${userPreferences.defaultTargetTimeMinutes} min"
+                                    PaceMode.FIXED_SPEED -> "Maintain a target speed"
+                                    PaceMode.TIME_DISTANCE -> "Complete distance in target time"
                                     PaceMode.CURRENT_AVERAGE -> "Match your session average"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -205,10 +217,53 @@ private fun StartRideDialog(
                         }
                     }
                 }
+
+                // Show target input fields based on selected mode
+                when (selectedMode) {
+                    PaceMode.FIXED_SPEED -> {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OutlinedTextField(
+                            value = targetSpeedText,
+                            onValueChange = { targetSpeedText = it },
+                            label = { Text("Target Speed (mph)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+                    PaceMode.TIME_DISTANCE -> {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OutlinedTextField(
+                            value = targetDistanceText,
+                            onValueChange = { targetDistanceText = it },
+                            label = { Text("Target Distance (miles)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = targetTimeText,
+                            onValueChange = { targetTimeText = it },
+                            label = { Text("Target Time (minutes)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+                    else -> { /* No additional fields needed */ }
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { onStart(selectedMode) }) {
+            Button(
+                onClick = {
+                    val speed = targetSpeedText.toFloatOrNull() ?: userPreferences.defaultTargetSpeedMph
+                    val distance = targetDistanceText.toFloatOrNull() ?: userPreferences.defaultTargetDistanceMiles
+                    val time = targetTimeText.toIntOrNull() ?: userPreferences.defaultTargetTimeMinutes
+                    onStart(selectedMode, speed, distance, time)
+                }
+            ) {
                 Text("Start")
             }
         },
