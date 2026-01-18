@@ -59,6 +59,9 @@ class TrackingService : Service() {
     private var speedReadings = mutableListOf<Float>()
     private var userPreferences: UserPreferences = UserPreferences()
 
+    // Speed buffer for smoothing (timestamp to speed)
+    private val speedBuffer = mutableListOf<Pair<Long, Float>>()
+
     // Pace tracking
     private var paceMode: PaceMode = PaceMode.NONE
     private var targetSpeedMps: Float? = null
@@ -121,6 +124,7 @@ class TrackingService : Service() {
             totalDistanceMeters = 0f
             maxSpeedMps = 0f
             speedReadings.clear()
+            speedBuffer.clear()
             lastLocation = null
 
             _trackingState.value = TrackingState(
@@ -186,10 +190,23 @@ class TrackingService : Service() {
             speedReadings.average().toFloat()
         } else 0f
 
+        // Calculate buffered speed
+        val bufferedSpeedMps = calculateBufferedSpeed(speedMps)
+
         // Calculate pace status
         val paceStatus = calculatePaceStatus(
-            currentSpeedMps = speedMps,
+            currentSpeedMps = bufferedSpeedMps,
             averageSpeedMps = averageSpeedMps,
+            distanceMeters = totalDistanceMeters,
+            elapsedTimeMillis = currentState.elapsedTimeMillis
+        )
+
+        // Calculate time and distance ahead/behind
+        val timeAheadBehind = calculateTimeAheadBehind(
+            distanceMeters = totalDistanceMeters,
+            elapsedTimeMillis = currentState.elapsedTimeMillis
+        )
+        val distanceAheadBehind = calculateDistanceAheadBehind(
             distanceMeters = totalDistanceMeters,
             elapsedTimeMillis = currentState.elapsedTimeMillis
         )
@@ -210,13 +227,20 @@ class TrackingService : Service() {
         // Update state
         _trackingState.value = currentState.copy(
             currentSpeedMps = speedMps,
+            bufferedSpeedMps = bufferedSpeedMps,
             averageSpeedMps = averageSpeedMps,
             maxSpeedMps = maxSpeedMps,
             distanceMeters = totalDistanceMeters,
             currentLatitude = location.latitude,
             currentLongitude = location.longitude,
             gpsAccuracy = location.accuracy,
-            paceStatus = paceStatus
+            paceStatus = paceStatus,
+            targetSpeedMps = targetSpeedMps,
+            targetDistanceMeters = targetDistanceMeters,
+            targetTimeMillis = targetTimeMillis,
+            timeAheadBehindSeconds = timeAheadBehind,
+            distanceAheadBehindMeters = distanceAheadBehind,
+            paceMode = paceMode
         )
 
         updateNotification()
@@ -265,6 +289,85 @@ class TrackingService : Service() {
                     else -> PaceStatus.OnPace(0.5f)
                 }
             }
+        }
+    }
+
+    private fun calculateBufferedSpeed(currentSpeedMps: Float): Float {
+        val now = System.currentTimeMillis()
+        val bufferWindowMs = userPreferences.speedBufferSeconds * 1000L
+
+        // Add current reading to buffer
+        speedBuffer.add(Pair(now, currentSpeedMps))
+
+        // Remove old readings outside the buffer window
+        speedBuffer.removeAll { (timestamp, _) -> now - timestamp > bufferWindowMs }
+
+        // Calculate average of buffered readings
+        return if (speedBuffer.isNotEmpty()) {
+            speedBuffer.map { it.second }.average().toFloat()
+        } else {
+            currentSpeedMps
+        }
+    }
+
+    private fun calculateTimeAheadBehind(
+        distanceMeters: Float,
+        elapsedTimeMillis: Long
+    ): Float {
+        return when (paceMode) {
+            PaceMode.NONE -> 0f
+
+            PaceMode.FIXED_SPEED -> {
+                // Time ahead/behind based on target speed
+                val target = targetSpeedMps ?: return 0f
+                if (target == 0f) return 0f
+                // Expected time to cover current distance at target speed
+                val expectedTimeSeconds = distanceMeters / target
+                val actualTimeSeconds = elapsedTimeMillis / 1000f
+                expectedTimeSeconds - actualTimeSeconds // positive = ahead, negative = behind
+            }
+
+            PaceMode.TIME_DISTANCE -> {
+                val targetDist = targetDistanceMeters ?: return 0f
+                val targetTime = targetTimeMillis ?: return 0f
+                if (targetDist == 0f || targetTime == 0L) return 0f
+                // Expected distance at current time
+                val expectedDistance = (elapsedTimeMillis.toFloat() / targetTime) * targetDist
+                // Convert distance difference to time
+                val targetSpeedMps = targetDist / (targetTime / 1000f)
+                if (targetSpeedMps == 0f) return 0f
+                (distanceMeters - expectedDistance) / targetSpeedMps // positive = ahead, negative = behind
+            }
+
+            PaceMode.CURRENT_AVERAGE -> 0f // Not applicable for this mode
+        }
+    }
+
+    private fun calculateDistanceAheadBehind(
+        distanceMeters: Float,
+        elapsedTimeMillis: Long
+    ): Float {
+        return when (paceMode) {
+            PaceMode.NONE -> 0f
+
+            PaceMode.FIXED_SPEED -> {
+                // Distance ahead/behind based on target speed
+                val target = targetSpeedMps ?: return 0f
+                // Expected distance at current time
+                val expectedDistance = target * (elapsedTimeMillis / 1000f)
+                distanceMeters - expectedDistance // positive = ahead, negative = behind
+            }
+
+            PaceMode.TIME_DISTANCE -> {
+                val targetDist = targetDistanceMeters ?: return 0f
+                val targetTime = targetTimeMillis ?: return 0f
+                if (targetTime == 0L) return 0f
+                // Expected distance at current time
+                val expectedDistance = (elapsedTimeMillis.toFloat() / targetTime) * targetDist
+                distanceMeters - expectedDistance // positive = ahead, negative = behind
+            }
+
+            PaceMode.CURRENT_AVERAGE -> 0f // Not applicable for this mode
         }
     }
 

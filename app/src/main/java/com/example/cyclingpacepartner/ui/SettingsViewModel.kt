@@ -56,4 +56,10 @@ class SettingsViewModel @Inject constructor(
             userPreferencesRepository.updateDefaultPaceSettings(targetTimeMinutes = timeMinutes)
         }
     }
+
+    fun updateSpeedBuffer(seconds: Int) {
+        viewModelScope.launch {
+            userPreferencesRepository.updateSpeedBuffer(seconds)
+        }
+    }
 }

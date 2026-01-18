@@ -305,29 +305,41 @@ private fun MetricsGrid(
     modifier: Modifier = Modifier
 ) {
     val isMetric = userPreferences.unitSystem == UnitSystem.METRIC
+    val showPaceMetrics = trackingState.paceMode != PaceMode.NONE && trackingState.isTracking
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Row 1: Speed and Distance
+        // Row 1: Speed (buffered) and Target Speed
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             MetricTile(
                 label = "Speed",
-                value = formatSpeed(trackingState.currentSpeedMps, isMetric),
+                value = formatSpeed(trackingState.bufferedSpeedMps, isMetric),
                 unit = if (isMetric) "km/h" else "mph",
                 modifier = Modifier.weight(1f),
                 backgroundColor = getPaceColor(trackingState.paceStatus)
             )
-            MetricTile(
-                label = "Distance",
-                value = formatDistance(trackingState.distanceMeters, isMetric),
-                unit = if (isMetric) "km" else "mi",
-                modifier = Modifier.weight(1f)
-            )
+            if (showPaceMetrics && trackingState.targetSpeedMps != null) {
+                MetricTile(
+                    label = "Target",
+                    value = formatSpeed(trackingState.targetSpeedMps ?: 0f, isMetric),
+                    unit = if (isMetric) "km/h" else "mph",
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                MetricTile(
+                    label = "Distance",
+                    value = formatDistance(trackingState.distanceMeters, isMetric),
+                    unit = if (isMetric) "km" else "mi",
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         // Row 2: Time and Avg Speed
@@ -349,17 +361,26 @@ private fun MetricsGrid(
             )
         }
 
-        // Row 3: Max Speed and Pace Status
+        // Row 3: Distance (if pace mode) and Max Speed
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            MetricTile(
-                label = "Max Speed",
-                value = formatSpeed(trackingState.maxSpeedMps, isMetric),
-                unit = if (isMetric) "km/h" else "mph",
-                modifier = Modifier.weight(1f)
-            )
+            if (showPaceMetrics && trackingState.targetSpeedMps != null) {
+                MetricTile(
+                    label = "Distance",
+                    value = formatDistance(trackingState.distanceMeters, isMetric),
+                    unit = if (isMetric) "km" else "mi",
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                MetricTile(
+                    label = "Max Speed",
+                    value = formatSpeed(trackingState.maxSpeedMps, isMetric),
+                    unit = if (isMetric) "km/h" else "mph",
+                    modifier = Modifier.weight(1f)
+                )
+            }
             MetricTile(
                 label = "Pace",
                 value = formatPaceStatus(trackingState.paceStatus),
@@ -367,6 +388,47 @@ private fun MetricsGrid(
                 modifier = Modifier.weight(1f),
                 backgroundColor = getPaceColor(trackingState.paceStatus)
             )
+        }
+
+        // Row 4: Pace metrics (only shown when pace mode is active)
+        if (showPaceMetrics) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val timeAhead = trackingState.timeAheadBehindSeconds
+                MetricTile(
+                    label = if (timeAhead >= 0) "Time Ahead" else "Time Behind",
+                    value = formatTimeAheadBehind(timeAhead),
+                    unit = "",
+                    modifier = Modifier.weight(1f),
+                    backgroundColor = if (timeAhead >= 0) Color(0xFF4CAF50).copy(alpha = 0.3f)
+                                     else Color(0xFFFF5722).copy(alpha = 0.3f)
+                )
+                val distAhead = trackingState.distanceAheadBehindMeters
+                MetricTile(
+                    label = if (distAhead >= 0) "Dist Ahead" else "Dist Behind",
+                    value = formatDistanceAheadBehind(distAhead, isMetric),
+                    unit = if (isMetric) "m" else "ft",
+                    modifier = Modifier.weight(1f),
+                    backgroundColor = if (distAhead >= 0) Color(0xFF4CAF50).copy(alpha = 0.3f)
+                                     else Color(0xFFFF5722).copy(alpha = 0.3f)
+                )
+            }
+
+            // Row 5: Max Speed (moved here for pace mode)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MetricTile(
+                    label = "Max Speed",
+                    value = formatSpeed(trackingState.maxSpeedMps, isMetric),
+                    unit = if (isMetric) "km/h" else "mph",
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.weight(1f))
+            }
         }
     }
 }
@@ -498,6 +560,35 @@ private fun formatPaceStatus(status: PaceStatus): String {
         is PaceStatus.Ahead -> "Ahead"
         is PaceStatus.Behind -> "Behind"
         is PaceStatus.OnPace -> "On Pace"
+    }
+}
+
+private fun formatTimeAheadBehind(seconds: Float): String {
+    val absSeconds = kotlin.math.abs(seconds)
+    val mins = (absSeconds / 60).toInt()
+    val secs = (absSeconds % 60).toInt()
+    return if (mins > 0) {
+        String.format("%d:%02d", mins, secs)
+    } else {
+        String.format("%ds", secs)
+    }
+}
+
+private fun formatDistanceAheadBehind(meters: Float, isMetric: Boolean): String {
+    val absMeters = kotlin.math.abs(meters)
+    return if (isMetric) {
+        if (absMeters >= 1000) {
+            String.format("%.2f km", absMeters / 1000)
+        } else {
+            String.format("%.0f", absMeters)
+        }
+    } else {
+        val feet = absMeters * 3.28084f
+        if (feet >= 5280) {
+            String.format("%.2f mi", feet / 5280)
+        } else {
+            String.format("%.0f", feet)
+        }
     }
 }
 

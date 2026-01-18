@@ -7,7 +7,8 @@ data class UserPreferences(
     val defaultPaceMode: PaceMode = PaceMode.NONE,
     val defaultTargetSpeedMph: Float = 15.0f,
     val defaultTargetDistanceMiles: Float = 10.0f,
-    val defaultTargetTimeMinutes: Int = 45
+    val defaultTargetTimeMinutes: Int = 45,
+    val speedBufferSeconds: Int = 3
 ) {
     val autoPauseThresholdMps: Float
         get() = autoPauseThresholdMph / 2.23694f

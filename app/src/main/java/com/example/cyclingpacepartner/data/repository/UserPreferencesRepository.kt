@@ -27,6 +27,7 @@ class UserPreferencesRepository @Inject constructor(
         val DEFAULT_TARGET_SPEED_MPH = floatPreferencesKey("default_target_speed_mph")
         val DEFAULT_TARGET_DISTANCE_MILES = floatPreferencesKey("default_target_distance_miles")
         val DEFAULT_TARGET_TIME_MINUTES = intPreferencesKey("default_target_time_minutes")
+        val SPEED_BUFFER_SECONDS = intPreferencesKey("speed_buffer_seconds")
     }
 
     val userPreferences: Flow<UserPreferences> = dataStore.data.map { prefs ->
@@ -39,7 +40,8 @@ class UserPreferencesRepository @Inject constructor(
                 ?: PaceMode.NONE,
             defaultTargetSpeedMph = prefs[Keys.DEFAULT_TARGET_SPEED_MPH] ?: 15.0f,
             defaultTargetDistanceMiles = prefs[Keys.DEFAULT_TARGET_DISTANCE_MILES] ?: 10.0f,
-            defaultTargetTimeMinutes = prefs[Keys.DEFAULT_TARGET_TIME_MINUTES] ?: 45
+            defaultTargetTimeMinutes = prefs[Keys.DEFAULT_TARGET_TIME_MINUTES] ?: 45,
+            speedBufferSeconds = prefs[Keys.SPEED_BUFFER_SECONDS] ?: 3
         )
     }
 
@@ -67,6 +69,12 @@ class UserPreferencesRepository @Inject constructor(
             targetSpeedMph?.let { prefs[Keys.DEFAULT_TARGET_SPEED_MPH] = it }
             targetDistanceMiles?.let { prefs[Keys.DEFAULT_TARGET_DISTANCE_MILES] = it }
             targetTimeMinutes?.let { prefs[Keys.DEFAULT_TARGET_TIME_MINUTES] = it }
+        }
+    }
+
+    suspend fun updateSpeedBuffer(seconds: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SPEED_BUFFER_SECONDS] = seconds
         }
     }
 }

@@ -112,6 +112,14 @@ fun SettingsScreen(
                 )
             }
 
+            // Speed Buffer Section
+            SettingsSection(title = "Speed Smoothing") {
+                SpeedBufferSelector(
+                    selectedSeconds = preferences.speedBufferSeconds,
+                    onSecondsSelected = { viewModel.updateSpeedBuffer(it) }
+                )
+            }
+
             Spacer(modifier = Modifier.height(32.dp))
         }
     }
@@ -284,6 +292,49 @@ private fun PaceModeSelector(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedBufferSelector(
+    selectedSeconds: Int,
+    onSecondsSelected: (Int) -> Unit
+) {
+    val options = listOf(3, 5, 10)
+
+    Column {
+        Text(
+            text = "Average speed over time window",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Column(modifier = Modifier.selectableGroup()) {
+            options.forEach { seconds ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = seconds == selectedSeconds,
+                            onClick = { onSecondsSelected(seconds) },
+                            role = Role.RadioButton
+                        )
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = seconds == selectedSeconds,
+                        onClick = null
+                    )
+                    Text(
+                        text = "$seconds seconds",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(start = 12.dp)
                     )
                 }
             }
